@@ -1,0 +1,7 @@
+{
+  "products": 5000,
+  "vocabulary": 7120,
+  "tagMatrixNonZero": 67594,
+  "topN": 12,
+  "selfIncludedInTopN": 119
+}

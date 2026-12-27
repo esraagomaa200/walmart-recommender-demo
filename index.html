@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walmart Recommendation System — Interactive Demo</title>
+  <meta name="description" content="Content-based product recommendations with TF-IDF and cosine similarity, running as a static demo on 5,000 real Walmart products.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/styles.css">
+  <script>
+    // Apply the saved theme before first paint (dark is the default, like the original app).
+    try {
+      var saved = localStorage.getItem("walmart_demo_theme");
+      if (saved === "light") document.documentElement.classList.remove("dark");
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#" id="brandLink" aria-label="Walmart AI Recommendations home">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22">
+            <circle cx="9" cy="20" r="1.5"></circle>
+            <circle cx="18" cy="20" r="1.5"></circle>
+            <path d="M2 3h2.5l2.2 11.2a1.5 1.5 0 0 0 1.5 1.2h8.9a1.5 1.5 0 0 0 1.5-1.2L20.5 7H6"></path>
+          </svg>
+        </span>
+        <span class="brand-text">Walmart AI Recommendations</span>
+        <span class="demo-pill" title="Static demo built from the original Flask + scikit-learn project">Static demo</span>
+      </a>
+      <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to light mode" title="Toggle theme">
+        <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"></path>
+        </svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero / search -->
+    <section class="hero">
+      <div class="hero-card">
+        <p class="eyebrow">Content-based recommender</p>
+        <h1 class="hero-title">Discover Similar Products</h1>
+        <p class="hero-sub">
+          AI-powered recommendation system using machine learning and cosine similarity.
+          Type any product name &mdash; we return the 12 closest matches from 5,000 Walmart products.
+        </p>
+
+        <form id="searchForm" class="search-form" role="search" autocomplete="off" novalidate>
+          <div class="search-field">
+            <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.6-3.6"></path>
+            </svg>
+            <input
+              id="searchInput"
+              name="product_name"
+              type="text"
+              placeholder="Search for products… e.g. shampoo, lipstick, nail polish"
+              aria-label="Product name"
+              aria-autocomplete="list"
+              aria-controls="suggestions"
+              aria-expanded="false"
+              required
+            >
+            <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+          </div>
+          <button class="search-btn" type="submit">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.6-3.6"></path>
+            </svg>
+            Search
+          </button>
+        </form>
+
+        <div id="chips" class="chips" aria-label="Sample searches"></div>
+
+        <p id="dataStatus" class="data-status" aria-live="polite">Loading the product catalogue…</p>
+      </div>
+    </section>
+
+    <!-- Error message -->
+    <section id="errorBox" class="error-box" hidden aria-live="assertive">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M12 8v5M12 16.5v.01"></path>
+      </svg>
+      <div>
+        <strong id="errorTitle">Product not found :(</strong>
+        <span id="errorHint">Try a more general keyword such as &ldquo;shampoo&rdquo; or &ldquo;nail polish&rdquo;.</span>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="resultsSection" class="results" hidden aria-live="polite">
+      <div class="section-head">
+        <h2 id="resultsTitle" class="section-title">Results for: <span class="accent" id="resultsQuery"></span></h2>
+        <p id="resultsMeta" class="section-meta"></p>
+      </div>
+      <div id="resultsGrid" class="grid"></div>
+    </section>
+
+    <!-- Popular picks (shown when there is no active result) -->
+    <section id="popularSection" class="results" aria-live="polite">
+      <div class="section-head">
+        <h2 class="section-title">Popular products to try</h2>
+        <p class="section-meta">Pick a product to see what the model recommends next to it.</p>
+      </div>
+      <div id="popularGrid" class="grid"></div>
+    </section>
+
+    <!-- How it works -->
+    <section class="how" id="how">
+      <div class="how-card">
+        <h2 class="how-title">How this demo works</h2>
+        <div class="how-grid">
+          <div class="how-step">
+            <span class="how-num">1</span>
+            <h3>TF-IDF on product tags</h3>
+            <p>Each product&rsquo;s <em>Product Tags</em> text is turned into a weighted word vector with scikit-learn&rsquo;s <code>TfidfVectorizer(stop_words="english")</code> &mdash; <span id="statVocab">&mdash;</span> vocabulary terms.</p>
+          </div>
+          <div class="how-step">
+            <span class="how-num">2</span>
+            <h3>Cosine similarity</h3>
+            <p>The similarity between every pair of products is their cosine score. The 12 highest-scoring neighbours (excluding the product itself) become its recommendations.</p>
+          </div>
+          <div class="how-step">
+            <span class="how-num">3</span>
+            <h3>Runs fully in your browser</h3>
+            <p>The original project is a Flask app. Here the model output is precomputed with the same Python code (<span id="statProducts">&mdash;</span> products) and shipped as static JSON, so the search and results you see are live in the browser &mdash; no server needed.</p>
+          </div>
+        </div>
+        <div class="how-foot">
+          <p class="how-note">Matching follows the original app: the first product whose name contains your query (case-insensitive) is used as the seed, and its 12 nearest neighbours are shown. Product data and images belong to Walmart and come from the public dataset used in the project.</p>
+          <a class="repo-link" href="https://github.com/esraagomaa200/Walmart-Recommendation-System" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"></path></svg>
+            View the original project on GitHub
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Interactive static demo &middot; TF-IDF + cosine similarity recommender &middot; sample of 5,000 Walmart products from the original project dataset.</p>
+  </footer>
+
+  <noscript>
+    <div class="noscript">This demo needs JavaScript enabled to load the product catalogue and recommendations.</div>
+  </noscript>
+
+  <script src="assets/app.js" defer></script>
+</body>
+</html>
